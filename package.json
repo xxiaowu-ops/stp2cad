@@ -11,8 +11,7 @@
   "engines": {
     "node": ">=22.5"
   },
-  "dependencies": {},
   "devDependencies": {
-    "@playwright/test": "^1.48.0"
+    "@playwright/test": "^1.61.1"
   }
 }
