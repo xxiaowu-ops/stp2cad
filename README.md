@@ -8,20 +8,43 @@ Upload STP/STEP 3D models and auto-generate machining-standard **2D engineering 
 
 ## 运行方法 / How to run
 
-需要 Node.js ≥ 18（推荐 v22）。无需 `npm install`（没有任何依赖）。
+需要 Node.js ≥ 22.5（内置 `node:sqlite` 持久化 / `node:test`；本机验证 v24.18.0）。运行时零第三方依赖，无需 `npm install`。
+
+有两种方式把 STP/STEP 转成 2D 工程图：
+
+### 方式一 · 网页界面（最直观）
 
 ```bash
 cd stp2cad
 node server/index.js
 ```
 
-然后在浏览器打开 / then open in your browser:
+浏览器打开 `http://localhost:3000`，把 `.stp` / `.step` 文件拖进上传区（一次最多 20 个）→ 点「生成工程图」→ 每张卡片上点 **DXF** / **PDF** / **SVG** / **PNG** 下载（单个或批量 ZIP）。
 
-```
-http://localhost:3000
+> DXF/SVG 由后端出（矢量分层）；PNG/PDF 由浏览器 Canvas 出（位图）。
+
+### 方式二 · 命令行（一条命令出 SVG+DXF+矢量PDF，适合批量）
+
+```bash
+# 单个文件 → 同目录输出同名 .svg + .dxf + .pdf
+node tools/convert.js "路径/模型.stp" --material 铝 --name 零件名 --out "输出目录"
 ```
 
-把 `.stp` / `.step` 文件拖进上传区（一次最多 20 个），点击生成即可预览，并可逐个或批量导出。
+参数：`--out` 输出目录（不存在自动创建，默认与源文件同目录）｜`--material` 标题栏材料｜`--name` 图样名称（默认用文件名）｜`--no-pdf` 只出 SVG+DXF 跳过 PDF。
+
+矢量 PDF 由 Chromium 打印生成，需装浏览器驱动（devDependency）：
+
+```bash
+npm i -D @playwright/test && npx playwright install chromium-headless-shell
+```
+
+批量（PowerShell）：
+
+```powershell
+Get-ChildItem "文件夹\*.stp" | ForEach-Object { node tools/convert.js $_.FullName --out "E:\图纸out" }
+```
+
+> **DXF 是进 CAD 精修的最佳起点**（分层、1:1 mm）。螺纹规格 / 剖视图 / 准确孔数等属人工 CAD 收尾（几何里无此信息）；复杂自由曲面件自动标注可能不全，出图后请人工复核。
 
 ---
 
@@ -74,15 +97,20 @@ For very complex freeform parts, auto-dimensioning may not cover every feature �
 ```
 stp2cad/
 ├── server/
-│   ├── index.js      # HTTP 服务（路由、渲染、导出、静态文件）
+│   ├── index.js      # HTTP 服务（createApp(store)：路由/渲染/导出/静态/CAM）
+│   ├── store.js      # node:sqlite 作业持久化（落盘，重启可导出）
+│   ├── util.js       # traceId / 结构化日志 / 限流 / 请求体读取
 │   └── zip.js        # 零依赖 ZIP 打包（批量导出）
 ├── engine/
 │   ├── stepParser.js # ISO-10303-21 STEP 解析器（B-rep → 几何）
-│   ├── drawing.js    # 三视图投影 + 自动尺寸 + SVG 渲染
-│   └── dxf.js        # DXF (AutoCAD R12) 导出
-├── public/
-│   ├── index.html    # 前端界面
-│   └── app.js        # 前端逻辑（上传 / 预览 / 导出）
+│   ├── drawing.js    # 三视图投影 + GB/T 自动尺寸 + SVG 渲染
+│   ├── dxf.js        # DXF (AutoCAD R12) 导出
+│   └── cam.js/process.js/safety.js/post_*.js  # CAM（非 MVP，占位可用）
+├── public/           # 前端：index.html / app.js / cam.js（上传/预览/导出）
+├── tools/
+│   └── convert.js    # 命令行：STP → SVG+DXF+PDF
+├── test/             # node:test 单元/集成/持久化（21 用例）+ fixtures
+├── e2e/              # Playwright E2E（7 用例）
 ├── package.json
 └── README.md
 ```
@@ -93,10 +121,11 @@ stp2cad/
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `POST` | `/api/render` | Body `{files:[{name,content}]}`（content 为 STP 文本，≤20 个）→ 返回各图纸 `{id,name,ok,scale,meta,svg}` |
+| `POST` | `/api/render` | Body `{files:[{name,content}]}`（content 为 STP 文本，≤20 个）→ `{jobs:[{id,name,ok,scale,meta,svg}]}`；单文件失败 `{name,ok:false,error}`，HTTP 恒 200；每 IP 限流（超限 429）；请求体 >40MB → 413 |
 | `GET`  | `/api/export/:id?format=svg\|dxf` | 下载单个图纸 |
 | `GET`  | `/api/export-all?format=svg\|dxf&ids=a,b,c` | 批量 ZIP 下载 |
-| `GET`  | `/api/health` | 健康检查 |
+| `GET`  | `/api/jobs?limit=&offset=` | 分页列出已渲染作业（默认 20、上限 100，不含大字段） |
+| `GET`  | `/api/health` | 健康检查 `{ok,jobs}` |
 
 > 注：PNG / PDF 在浏览器端由前端生成（用 Canvas），因此通过网页导出即可，无需服务端额外接口。
 
@@ -105,7 +134,7 @@ stp2cad/
 ## 设计说明 / Notes
 
 - STP 文件是纯 ASCII 文本，前端把它作为 JSON 文本发送，避免了 multipart 上传与第三方解析库。
-- `localhost` 回环正常工作；服务全部在内存中处理，不写持久化数据库（作业存放在内存 Map 中）。
+- 渲染作业用内置 `node:sqlite` 落盘持久化（`data/stp2cad.db`，`STP2CAD_DB` 可覆盖路径），服务重启后仍可导出——非内存易失。仍属零第三方依赖（sqlite/test 均为 Node 内置）。
 
 ---
 
