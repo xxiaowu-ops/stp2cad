@@ -212,6 +212,8 @@ function buildViews(geom) {
     const af = 2 * dists[Math.floor(dists.length / 2)];
     const g0 = Math.min(...grp.map((f) => f.g0));
     const g1 = Math.max(...grp.map((f) => f.g1));
+    // 对边(across-flats)不可能大于零件横向包围盒 → 否则是把外壁平面误当棱柱, 丢弃避免假标注
+    if (af > Math.max(W, H) * 1.02 || af < 0.5) continue;
     // count unique normals to guess polygon sides (faces may be duplicated front/back)
     const uniqN = [];
     for (const f of grp) { if (!uniqN.some((u) => Math.abs(V.dot(u, f.n)) > 0.98)) uniqN.push(f.n); }
@@ -356,21 +358,24 @@ function renderSVG(geom, opts = {}) {
   const TB_W = 180, TB_H = 56;
   const tbx0 = fx1 - TB_W, tby0 = fy1 - TB_H;
 
-  // ---- 出图比例 (GB/T 14690): 三视图(模型 mm)缩放后须装入可用区(图纸 mm) ----
-  const gap = Math.max(L, W, H) * 0.55 + 14;    // 视图间留尺寸空间(模型 mm)
-  const contentW = L + gap + W, contentH = H + gap + W;
-  const padL = 32, padR = 22, padT = 28, padB = 22;
-  const usableW = innerW - padL - padR;
-  // 预留右下角标题栏: 三视图整体置于标题栏上方, 避免大零件视图侵入标题栏
-  const usableH = (tby0 - 4) - (fy0 + padT);
-  const sc = pickScale(contentW, contentH, usableW, usableH);
+  // ---- 出图比例与布局 (GB/T 14690/14689): 视图间距用固定图纸尺寸(不随零件放大), 选最大标准比例, 整体居中铺满 ----
+  const GAPp = 22;                               // 视图间固定图纸间距(mm), 容尺寸链/引线
+  const nLead = dims.front.filter((d) => d.kind === 'dia-leader' || d.kind === 'flat-leader').length;
+  const leaderHead = Math.min(Math.ceil(nLead / 2), 6) * 6 + 8; // 直径/对边引线分左右两列, 按半数堆叠预留
+  const botMargin = 14, mLeft = 30, mRight = 26; // 下(链尺寸)/左(纵尺寸)/右(左视图 H 尺寸)余量
+  const blkL = fx0 + mLeft, blkR = fx1 - mRight;
+  const blkTop = fy0 + leaderHead, blkBot = tby0 - 6 - botMargin; // 三视图整体置于标题栏上方
+  // 视图块 = (L+W)*s + GAPp  ×  (H+W)*s + GAPp; 求最大标准比例使其装入可用区
+  const sc = pickScale(L + W, H + W, (blkR - blkL) - GAPp, (blkBot - blkTop) - GAPp);
   const s = sc.s;                               // 模型 mm -> 图纸 mm
+  const drawW = (L + W) * s + GAPp, drawH = (H + W) * s + GAPp;
 
-  // ---- 各视图原点(图纸 mm, 视图包围盒左上角) ----
-  const ox = fx0 + padL, oy = fy0 + padT;
+  // ---- 各视图原点(图纸 mm): 整体居中于可用区 ----
+  const ox = blkL + Math.max(0, ((blkR - blkL) - drawW) / 2);
+  const oy = blkTop + Math.max(0, ((blkBot - blkTop) - drawH) / 2);
   const frontOX = ox, frontOY = oy;
-  const leftOX = ox + (L + gap) * s, leftOY = oy;
-  const topOX = ox, topOY = oy + (H + gap) * s;
+  const leftOX = ox + L * s + GAPp, leftOY = oy;
+  const topOX = ox, topOY = oy + H * s + GAPp;
 
   // 视图内 (u,v)[mm, v 向上] -> 图纸 mm
   const A = {
@@ -447,16 +452,29 @@ function renderSVG(geom, opts = {}) {
   }
   const frontBase = frontOY + H * s;
   for (const d of dims.front) {
-    if (d.kind === 'lin-h') dimH(frontOX, frontBase, d.a, d.b, d.text, d.level === 2 ? 15 : 7);
+    if (d.kind !== 'lin-h') continue;
+    // 过窄的链段(图纸 <7mm)标注会重叠糊成一团 → 略去其标注, 只保留可读段与总长
+    if (d.level !== 2 && (d.b - d.a) * s < 7) continue;
+    dimH(frontOX, frontBase, d.a, d.b, d.text, d.level === 2 ? 15 : 7);
   }
 
-  // ---- 直径/对边引出标注 (主视图上方) ----
-  for (const d of dims.front) {
-    if (d.kind !== 'dia-leader' && d.kind !== 'flat-leader') continue;
-    const x = frontOX + d.u * s;
-    const yText = frontOY - 4 - d.slot * 5;
-    out.push(`<line x1="${X(x)}" y1="${X(frontOY)}" x2="${X(x)}" y2="${X(yText + 1)}" ${DIM} marker-start="url(#arr)"/>`);
-    out.push(`<text x="${X(x + 1.5)}" y="${X(yText)}" ${DIMTXT}>${d.text}</text>`);
+  // ---- 直径/对边引出标注 (主视图上方): 按特征位置分左右两列, 减少堆叠 ----
+  {
+    const dl = dims.front.filter((d) => d.kind === 'dia-leader' || d.kind === 'flat-leader')
+      .slice().sort((a, b) => a.u - b.u);
+    const mid = Math.ceil(dl.length / 2);
+    const colLx = frontOX + L * s * 0.14;   // 左列 x
+    const colRx = frontOX + L * s * 0.60;   // 右列 x
+    dl.forEach((d, i) => {
+      const left = i < mid;
+      const colX = left ? colLx : colRx;
+      const slot = left ? i : (i - mid);
+      const ty = frontOY - 6 - slot * 5.5;
+      const fx = frontOX + d.u * s;          // 特征 x
+      // 引线: 特征上缘 → 斜引到该列标签行(箭头指特征)
+      out.push(`<line x1="${X(fx)}" y1="${X(frontOY)}" x2="${X(colX)}" y2="${X(ty)}" ${DIM} marker-start="url(#arr)"/>`);
+      out.push(`<text x="${X(colX + 1.5)}" y="${X(ty)}" ${DIMTXT}>${d.text}</text>`);
+    });
   }
 
   // ---- 圆角半径 R 引出标注 (GB/T 4458.4): 尺寸线由圆心引出, 箭头指向圆弧 ----
