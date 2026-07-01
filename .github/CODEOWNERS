@@ -1,0 +1,16 @@
+# 代码评审自动指派（PR 触及对应路径时自动 request review）
+# 语法: <路径匹配>  <@用户名 / @组织/团队>
+
+# 默认：全库
+*                   @xxiaowu-ops
+
+# 出图核心引擎（几何解析 / 三视图 / DXF）——改这里务必评审
+/engine/            @xxiaowu-ops
+
+# 后端服务与持久化
+/server/            @xxiaowu-ops
+
+# 测试与门禁
+/test/              @xxiaowu-ops
+/e2e/               @xxiaowu-ops
+/.github/           @xxiaowu-ops

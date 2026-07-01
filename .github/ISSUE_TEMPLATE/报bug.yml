@@ -1,0 +1,38 @@
+name: 报bug / Bug report
+description: 报告一个缺陷（复现步骤 + 运行环境最值钱）
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 一句话说清哪里出了问题
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 一步步怎么触发；附输入 STP 文件 / 命令
+      placeholder: |
+        1. node tools/convert.js "xxx.stp" --out out
+        2. 打开 out/xxx.pdf
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果 vs 实际结果
+      description: 你以为会怎样，实际怎样（贴图/输出更好）
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 运行环境
+      description: OS / Node 版本 / 用网页还是 CLI
+      placeholder: Windows 10 · Node v24.18.0 · CLI convert.js
+    validations:
+      required: true

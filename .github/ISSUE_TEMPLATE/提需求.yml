@@ -1,0 +1,39 @@
+name: 提需求 / Feature request
+description: 提一个新需求或改进想法（业务/用户走这个）
+title: "[需求] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: 类型
+      options:
+        - 新功能
+        - 改进现有功能
+        - 其它
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: 你想要什么
+      description: 用大白话描述期望的功能 / 效果（例：批量转换时想按文件夹递归）
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么需要（解决什么问题）
+      description: 说明背景与痛点，帮助判断优先级
+    validations:
+      required: true
+  - type: dropdown
+    id: urgency
+    attributes:
+      label: 紧急程度
+      options:
+        - 不急
+        - 一般
+        - 紧急
+    validations:
+      required: false
