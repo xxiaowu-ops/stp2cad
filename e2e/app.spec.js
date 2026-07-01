@@ -75,15 +75,23 @@ test('P2-4 移动视口(≤560px) → 隐藏次要格、无横向溢出', async 
   expect(overflow, '不应横向溢出').toBeFalsy();
 });
 
-test('P2-5 键盘可达拖放区 → 聚焦并 Enter 触发文件选择器', async ({ page }) => {
+test('P2-5 键盘可达拖放区 → a11y 属性齐全 + Enter 触发文件选择', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#drop').focus();
+  const drop = page.locator('#drop');
+  // a11y 契约: 可聚焦按钮 + 无障碍标签
+  await expect(drop).toHaveAttribute('role', 'button');
+  await expect(drop).toHaveAttribute('tabindex', '0');
+  await expect(drop).toHaveAttribute('aria-label', /.+/);
+  // 埋点监听 picker.click（比 OS 级 filechooser 对话框在无头环境更稳定, 验证同一行为）
+  await page.evaluate(() => {
+    window.__pick = 0;
+    document.getElementById('picker').addEventListener('click', () => { window.__pick++; });
+  });
+  await drop.focus();
   expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('drop');
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('Enter'),
-  ]);
-  expect(chooser).toBeTruthy();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__pick > 0, { timeout: 5000 });
+  expect(await page.evaluate(() => window.__pick)).toBeGreaterThan(0);
 });
 
 test('P2-6 空态 → 结果区占位可见、批量条隐藏', async ({ page }) => {
