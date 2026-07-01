@@ -250,25 +250,32 @@ function autoDimension(geom, vb) {
     if (seg > 0.3) dims.front.push({ kind: 'lin-h', a: stations[i], b: stations[i + 1], text: fmt(seg), level: 1 });
   }
 
-  // 3) Diameters from analysed cylinders (buildViews already classified internal/bore)
+  // 3) Diameters — 同直径孔按"轴线"计数合并为 n×⌀d, 并精简次要小孔(靠近参考图的功能标注风格)
   const byR = new Map();
   for (const c of (vb.cyls || [])) {
     const r = round(c.r, 3);
-    const cur = byR.get(r) || { g0: Infinity, g1: -Infinity, internal: c.internal };
+    const cur = byR.get(r) || { g0: Infinity, g1: -Infinity, internal: c.internal, axes: new Set() };
     cur.g0 = Math.min(cur.g0, c.g0); cur.g1 = Math.max(cur.g1, c.g1);
     cur.internal = cur.internal && c.internal; // external if any face external
+    // 唯一孔轴线 key: 轴向 + 垂足(轴线与过原点垂面的交点) → 统计"几个同径孔"
+    const along = c.C[0] * c.A[0] + c.C[1] * c.A[1] + c.C[2] * c.A[2];
+    const foot = [c.C[0] - c.A[0] * along, c.C[1] - c.A[1] * along, c.C[2] - c.A[2] * along];
+    cur.axes.add(c.A.map((x) => Math.round(Math.abs(x) * 20)).join(',') + '|' + foot.map((x) => Math.round(x * 2)).join(','));
     byR.set(r, cur);
   }
   const radii = [...byR.keys()].sort((a, b) => b - a);
-  let above = 0;
-  let boreSlot = 0;
+  let above = 0, boreSlot = 0;
   for (const r of radii) {
     const span = byR.get(r);
+    const d = 2 * r, n = span.axes.size;
+    // 精简: 又小(⌀<12)又单个的"外圆"多为圆角/次要特征 → 略去; 内孔(功能孔)与成组孔(n≥2)一律保留
+    if (!span.internal && d < 12 && n < 2) continue;
+    const text = (n > 1 ? n + '×⌀' : '⌀') + fmt(d);
     const uMid = (Math.max(0, span.g0) + Math.min(L, span.g1)) / 2;
     if (span.internal) {
-      dims.left.push({ kind: 'dia-label', d: 2 * r, text: '⌀' + fmt(2 * r), bore: true, slot: boreSlot++ });
+      dims.left.push({ kind: 'dia-label', d, text, bore: true, slot: boreSlot++ });
     } else {
-      dims.front.push({ kind: 'dia-leader', u: uMid, d: 2 * r, text: '⌀' + fmt(2 * r), slot: above++ });
+      dims.front.push({ kind: 'dia-leader', u: uMid, d, text, slot: above++ });
     }
   }
 
