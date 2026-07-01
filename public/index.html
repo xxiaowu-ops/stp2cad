@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>STP → 2D 工程图 · STP to 2D CAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#15171b;          /* graphite workspace */
+  --bg2:#1c1f25;
+  --panel:#21252c;
+  --line:#333a44;        /* hairline */
+  --line2:#2a2f37;
+  --ink:#e8eaed;         /* primary text */
+  --muted:#8a93a0;       /* secondary */
+  --faint:#5a6270;
+  --measure:#34c8d4;     /* CAD cyan — data / measurement */
+  --signal:#f0a838;      /* CNC amber — actions */
+  --signal-d:#d68f23;
+  --ok:#5ad08a;
+  --err:#ef6b6b;
+  --grid:rgba(120,134,150,.10);
+  --grid2:rgba(120,134,150,.20);
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --disp:"Space Grotesk",system-ui,-apple-system,Segoe UI,Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--disp);
+  font-size:15px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 80px}
+
+/* ---- title-block header (echoes a drawing's title block) ---- */
+header{
+  border-bottom:1px solid var(--line);
+  background:
+    linear-gradient(var(--bg2),var(--bg2));
+  position:relative;
+}
+.tb{max-width:1180px;margin:0 auto;display:flex;align-items:stretch;min-height:74px}
+.tb-cell{padding:12px 18px;border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
+.tb-cell:last-child{border-right:0;margin-left:auto;text-align:right}
+.tb-k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.tb-v{font-weight:600;font-size:15px;letter-spacing:.01em}
+.brand{display:flex;align-items:center;gap:13px;padding-left:0;border-right:1px solid var(--line);padding-right:22px}
+.glyph{width:34px;height:34px;flex:none}
+.brand h1{font-size:18px;font-weight:700;margin:0;letter-spacing:.005em}
+.brand .sub{font-family:var(--mono);font-size:10.5px;color:var(--measure);letter-spacing:.16em;text-transform:uppercase;margin-top:2px}
+
+/* ---- section eyebrow ---- */
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);
+  display:flex;align-items:center;gap:10px;margin:34px 0 14px}
+.eyebrow::before{content:"";width:18px;height:1px;background:var(--measure)}
+.eyebrow b{color:var(--measure);font-weight:500}
+
+/* ---- drafting viewport (signature element) ---- */
+.viewport{
+  position:relative;border:1px solid var(--line);border-radius:4px;background:
+    linear-gradient(var(--grid) 1px,transparent 1px) 0 0/22px 22px,
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/22px 22px,
+    radial-gradient(circle at 50% 38%,rgba(52,200,212,.05),transparent 60%),
+    var(--bg2);
+  overflow:hidden;
+}
+.viewport::before,.viewport::after,.tick{position:absolute;pointer-events:none}
+/* corner registration ticks */
+.reg{position:absolute;width:13px;height:13px;border:0;pointer-events:none;opacity:.6}
+.reg.tl{top:8px;left:8px;border-top:1.5px solid var(--measure);border-left:1.5px solid var(--measure)}
+.reg.tr{top:8px;right:8px;border-top:1.5px solid var(--measure);border-right:1.5px solid var(--measure)}
+.reg.bl{bottom:8px;left:8px;border-bottom:1.5px solid var(--measure);border-left:1.5px solid var(--measure)}
+.reg.br{bottom:8px;right:8px;border-bottom:1.5px solid var(--measure);border-right:1.5px solid var(--measure)}
+
+/* ---- drop area ---- */
+.drop{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:40px 24px;cursor:pointer;transition:background .15s}
+.drop:focus-visible{outline:2px solid var(--signal);outline-offset:-4px}
+.drop.over{background:rgba(240,168,56,.07)}
+.drop .ico{width:46px;height:46px;margin-bottom:14px;color:var(--measure)}
+.drop .big{font-size:18px;font-weight:600}
+.drop .big em{font-style:normal;color:var(--signal);text-decoration:underline;text-underline-offset:3px}
+.drop .hint{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:8px;letter-spacing:.04em}
+
+/* ---- file list ---- */
+.files{margin-top:16px;display:flex;flex-direction:column;gap:1px;background:var(--line2);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.file{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--panel)}
+.file .nm{font-family:var(--mono);font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .sz{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.file .st{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:3px}
+.st.queued{color:var(--muted);border:1px solid var(--line)}
+.st.done{color:var(--ok);border:1px solid rgba(90,208,138,.35)}
+.st.fail{color:var(--err);border:1px solid rgba(239,107,107,.35)}
+.file .x{color:var(--muted);cursor:pointer;font-family:var(--mono);font-size:15px;line-height:1;padding:2px 4px}
+.file .x:hover{color:var(--err)}
+
+.bar{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+.count{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.count b{color:var(--ink)}
+
+/* ---- buttons ---- */
+button{font-family:var(--disp);cursor:pointer;border:0;border-radius:4px;font-size:14px}
+.btn{padding:11px 22px;background:var(--signal);color:#1a1205;font-weight:700;letter-spacing:.01em;
+  display:inline-flex;align-items:center;gap:9px;transition:transform .08s,background .15s}
+.btn:hover{background:var(--signal-d)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{background:#3a3f47;color:#6c7480;cursor:not-allowed}
+.btn .sp{width:15px;height:15px;border:2px solid rgba(26,18,5,.35);border-top-color:#1a1205;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ghost{padding:10px 16px;background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.ghost:hover{border-color:var(--measure);color:var(--measure)}
+.ghost:disabled{opacity:.4;cursor:not-allowed;border-color:var(--line);color:var(--muted)}
+
+/* ---- results ---- */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:20px;margin-top:6px}
+.card{border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
+.card .pv{position:relative;background:
+    linear-gradient(var(--grid) 1px,transparent 1px) 0 0/18px 18px,
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/18px 18px, var(--bg2);
+  padding:16px;display:flex;align-items:center;justify-content:center;min-height:200px;border-bottom:1px solid var(--line)}
+.card .sheet{background:#fff;border-radius:2px;max-width:100%;box-shadow:0 6px 22px rgba(0,0,0,.4)}
+.card .sheet svg{display:block;width:100%;height:auto}
+.card .meta{padding:13px 15px;display:flex;flex-direction:column;gap:9px}
+.card .row1{display:flex;align-items:baseline;gap:10px}
+.card .pn{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .scale{font-family:var(--mono);font-size:11px;color:var(--measure);border:1px solid rgba(52,200,212,.3);
+  border-radius:3px;padding:1px 7px;letter-spacing:.06em;flex:none}
+.dimrow{display:flex;flex-wrap:wrap;gap:6px 14px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.dimrow span b{color:var(--ink);font-weight:500}
+.exports{display:flex;gap:7px;flex-wrap:wrap;padding:0 15px 15px}
+.exp{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;padding:6px 11px;border:1px solid var(--line);
+  background:var(--bg2);color:var(--ink);border-radius:3px;transition:.13s}
+.exp:hover{border-color:var(--signal);color:var(--signal)}
+.exp.busy{opacity:.5;pointer-events:none}
+.card.fail .pv{min-height:120px;color:var(--err);font-family:var(--mono);font-size:12.5px;text-align:center;padding:24px}
+
+.batch{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap;align-items:center}
+.batch .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+
+.empty{border:1px dashed var(--line);border-radius:5px;padding:48px 20px;text-align:center;color:var(--muted);
+  font-family:var(--mono);font-size:13px;letter-spacing:.04em}
+
+.note{margin-top:30px;border-left:2px solid var(--measure);padding:12px 16px;background:var(--bg2);border-radius:0 4px 4px 0;
+  font-size:13px;color:var(--muted);line-height:1.65}
+.note b{color:var(--ink);font-weight:600}
+
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;
+  background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--signal);
+  padding:11px 18px;border-radius:4px;font-size:13.5px;transition:.25s;pointer-events:none;z-index:50;max-width:90vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-left-color:var(--err)}
+
+@media (max-width:560px){
+  .tb-cell.hideS{display:none}
+  .brand h1{font-size:16px}
+  .gallery{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== CAM / programming modal ===== */
+.modal{position:fixed;inset:0;background:rgba(8,9,11,.72);backdrop-filter:blur(3px);z-index:60;
+  display:none;align-items:flex-start;justify-content:center;padding:30px 16px;overflow-y:auto}
+.modal.show{display:flex}
+.sheetwrap{background:var(--bg);border:1px solid var(--line);border-radius:7px;width:min(1080px,100%);
+  box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden}
+.mhead{display:flex;align-items:center;gap:14px;padding:15px 20px;border-bottom:1px solid var(--line);background:var(--bg2)}
+.mhead .pn{font-weight:700;font-size:16px}
+.mhead .tag{font-family:var(--mono);font-size:11px;color:var(--measure);border:1px solid rgba(52,200,212,.3);padding:1px 8px;border-radius:3px}
+.mhead .close{margin-left:auto;cursor:pointer;color:var(--muted);font-size:22px;line-height:1;padding:2px 8px}
+.mhead .close:hover{color:var(--err)}
+.tabs{display:flex;gap:2px;padding:0 20px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.tab{font-family:var(--mono);font-size:12.5px;letter-spacing:.05em;padding:11px 16px;color:var(--muted);
+  cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--signal);border-bottom-color:var(--signal)}
+.mbody{padding:20px;max-height:72vh;overflow-y:auto}
+.pane{display:none}.pane.on{display:block}
+
+.ctrls{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
+.fld{display:flex;flex-direction:column;gap:5px}
+.fld label{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.fld select,.fld input{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:4px;
+  padding:8px 10px;font-family:var(--mono);font-size:13px;min-width:120px}
+.fld input{width:96px;min-width:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{background:var(--panel);color:var(--muted);padding:8px 15px;font-family:var(--mono);font-size:12.5px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--signal);color:#1a1205;font-weight:700}
+
+table.grid{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 18px}
+table.grid th,table.grid td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+table.grid th{background:var(--bg2);font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+table.grid td b{color:var(--measure)}
+.h3{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px;
+  display:flex;align-items:center;gap:9px}.h3::before{content:"";width:16px;height:1px;background:var(--measure)}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.kpi{border:1px solid var(--line);border-radius:5px;padding:9px 13px;background:var(--panel);min-width:96px}
+.kpi .k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font-size:16px;font-weight:600;margin-top:2px}.kpi .v small{font-size:11px;color:var(--muted)}
+
+.safety{display:flex;align-items:center;gap:11px;padding:11px 14px;border-radius:5px;margin:4px 0 14px;font-size:13px;border:1px solid}
+.safety.ok{background:rgba(90,208,138,.08);border-color:rgba(90,208,138,.4)}
+.safety.bad{background:rgba(239,107,107,.08);border-color:rgba(239,107,107,.45)}
+.safety .bdg{font-family:var(--mono);font-weight:700;font-size:12px;letter-spacing:.08em;padding:3px 9px;border-radius:3px}
+.safety.ok .bdg{background:rgba(90,208,138,.18);color:var(--ok)}
+.safety.bad .bdg{background:rgba(239,107,107,.18);color:var(--err)}
+.safety ul{margin:6px 0 0;padding-left:18px;color:var(--err)}
+
+.simwrap{border:1px solid var(--line);border-radius:6px;background:
+  linear-gradient(var(--grid) 1px,transparent 1px) 0 0/20px 20px,
+  linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,var(--bg2);margin:6px 0 14px;position:relative}
+.simwrap canvas{display:block;width:100%;height:auto;border-radius:6px}
+.simbar{display:flex;align-items:center;gap:12px;padding:9px 12px;border-top:1px solid var(--line);background:var(--bg2);flex-wrap:wrap}
+.simbar .lab{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.simbar .lab b{color:var(--ink)}
+
+pre.gcode{background:#0f1115;border:1px solid var(--line);border-radius:6px;padding:14px;max-height:340px;overflow:auto;
+  font-family:var(--mono);font-size:12px;line-height:1.55;color:#cfd6df;white-space:pre;margin:6px 0}
+pre.gcode .cm{color:#6b7686}pre.gcode .gw{color:var(--measure)}pre.gcode .mw{color:var(--signal)}
+
+.pdfwrap{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#525659;margin-top:12px}
+.pdfwrap iframe{width:100%;height:64vh;border:0;display:block}
+.warnbox{border-left:2px solid var(--signal);background:rgba(240,168,56,.07);padding:11px 14px;border-radius:0 4px 4px 0;
+  font-size:12.5px;color:var(--muted);line-height:1.6;margin:8px 0}
+.warnbox b{color:var(--signal)}
+</style>
+</head>
+<body>
+<header>
+  <div class="tb">
+    <div class="tb-cell brand">
+      <svg class="glyph" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="31" height="31" rx="2" stroke="#34c8d4" stroke-width="1.3"/>
+        <path d="M7 24V10h6.5a4.5 4.5 0 0 1 0 9H7" stroke="#e8eaed" stroke-width="1.5"/>
+        <circle cx="23" cy="23" r="4.4" stroke="#f0a838" stroke-width="1.5"/>
+        <path d="M23 14v4.6M27.4 23h3" stroke="#f0a838" stroke-width="1.3"/>
+        <path d="M3 30.5h28" stroke="#34c8d4" stroke-width="1" stroke-dasharray="1 2"/>
+      </svg>
+      <div>
+        <h1>STP → 2D 工程图</h1>
+        <div class="sub">STP · STEP → DRAWING</div>
+      </div>
+    </div>
+    <div class="tb-cell hideS"><span class="tb-k">投影 Proj</span><span class="tb-v">第一角 · 1st</span></div>
+    <div class="tb-cell hideS"><span class="tb-k">单位 Unit</span><span class="tb-v">mm</span></div>
+    <div class="tb-cell"><span class="tb-k">导出 Export</span><span class="tb-v">SVG · DXF · PNG · PDF</span></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="eyebrow"><b>01</b> 上传模型 · Upload</div>
+  <div class="viewport">
+    <span class="reg tl"></span><span class="reg tr"></span><span class="reg bl"></span><span class="reg br"></span>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="选择或拖入 STP 文件">
+      <svg class="ico" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path d="M24 32V12m0 0l-7 7m7-7l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M8 30v6a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <div class="big">拖入 STP 文件，或<em>点击选择</em></div>
+      <div class="hint">.stp / .step · 最多 20 个 · 含装配体单零件</div>
+    </div>
+  </div>
+  <input type="file" id="picker" accept=".stp,.step,.STP,.STEP" multiple hidden />
+
+  <div id="fileList"></div>
+
+  <div class="bar">
+    <button class="btn" id="genBtn" disabled>
+      <span id="genIco">⏵</span><span id="genTxt">生成工程图</span>
+    </button>
+    <button class="ghost" id="clearBtn" disabled>清空</button>
+    <span class="count" id="count">尚未选择文件</span>
+  </div>
+
+  <div class="eyebrow"><b>02</b> 工程图 · Drawings</div>
+  <div id="results"><div class="empty">生成的图纸会显示在这里 · Generated drawings appear here</div></div>
+
+  <div class="batch" id="batch" style="display:none">
+    <span class="lbl">打包导出 Batch</span>
+    <button class="ghost" id="zipSvg">全部 SVG.zip</button>
+    <button class="ghost" id="zipDxf">全部 DXF.zip</button>
+  </div>
+
+  <div class="note">
+    <b>关于精度：</b>本工具直接解析 STEP B-rep 几何，对回转体、台阶轴、孔、棱柱（六角等）类零件可给出<b>精确</b>的总长、各段长度、直径、孔径与对边尺寸（数据取自模型本身，非估算）。
+    复杂自由曲面零件建议生成后人工复核标注。<b>DXF / SVG 为矢量输出</b>，可直接在 CAD/CAM 中打开用于加工。
+  </div>
+
+  <div class="note" style="border-left-color:var(--signal)">
+    <b style="color:var(--signal)">关于加工程序（风控）：</b>每张图纸可一键生成 <b>工艺 / 材料 / 公差</b> 建议，并自动生成
+    <b>新代车床</b>与<b>三菱铣床</b> G 代码（含安全退刀、空切下刀、保守转速进给、快速移动碰撞不变量自检），并附<b>本地刀路动画</b>。
+    但<b style="color:var(--signal)">没有任何软件能保证绝对不撞刀</b>：上机前务必核对刀补/工件零点 G54/毛坯，并先<b>空运行 + 单段</b>试跑确认。程序为<b>保守草案</b>，需人工复核后使用。
+  </div>
+</div>
+
+<!-- ===== CAM / programming modal ===== -->
+<div class="modal" id="camModal">
+  <div class="sheetwrap">
+    <div class="mhead">
+      <span class="pn" id="camPn">—</span>
+      <span class="tag" id="camTag">CAM</span>
+      <span class="close" id="camClose" title="关闭">✕</span>
+    </div>
+    <div class="tabs">
+      <div class="tab on" data-pane="proc">① 工艺 · 材料 · 公差</div>
+      <div class="tab" data-pane="prog">② 编程 · 仿真 (G 代码)</div>
+      <div class="tab" data-pane="pdf">③ PDF 预览 · 导出</div>
+    </div>
+    <div class="mbody">
+      <div class="pane on" id="paneProc"></div>
+      <div class="pane" id="paneProg"></div>
+      <div class="pane" id="panePdf"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+<script src="/cam.js"></script>
+</body>
+</html>

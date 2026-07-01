@@ -1,0 +1,9 @@
+node_modules/
+data/
+tmp/*.svg
+uploads/*.stp
+uploads/*.step
+*.log
+test-results/
+playwright-report/
+.DS_Store
