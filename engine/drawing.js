@@ -366,7 +366,7 @@ function renderSVG(geom, opts = {}) {
   const tbx0 = fx1 - TB_W, tby0 = fy1 - TB_H;
 
   // ---- 出图比例与布局 (GB/T 14690/14689): 视图间距用固定图纸尺寸(不随零件放大), 选最大标准比例, 整体居中铺满 ----
-  const GAPp = 22;                               // 视图间固定图纸间距(mm), 容尺寸链/引线
+  const GAPp = 28;                               // 视图间固定图纸间距(mm), 容尺寸链/总长/视图名, 防打架
   const nLead = dims.front.filter((d) => d.kind === 'dia-leader' || d.kind === 'flat-leader').length;
   const leaderHead = Math.min(Math.ceil(nLead / 2), 6) * 6 + 8; // 直径/对边引线分左右两列, 按半数堆叠预留
   const botMargin = 14, mLeft = 30, mRight = 26; // 下(链尺寸)/左(纵尺寸)/右(左视图 H 尺寸)余量
@@ -513,7 +513,7 @@ function renderSVG(geom, opts = {}) {
       const nb = dims.left.filter((x) => x.kind === 'dia-label').length;
       const c = A.left([W / 2, H / 2]);
       const k = d.slot || 0;
-      const frac = nb === 1 ? 0.5 : 0.1 + 0.8 * (k / (nb - 1));
+      const frac = nb === 1 ? 0.55 : 0.30 + 0.66 * (k / (nb - 1)); // 起始右移, 让开"左视图"名称
       const lx = leftOX + W * s * frac;
       const ly = leftOY - 7 - (k % 2) * 6.5;
       out.push(`<line x1="${X(c[0])}" y1="${X(c[1])}" x2="${X(lx)}" y2="${X(ly + 1)}" ${DIM} marker-start="url(#arr)"/>`);
