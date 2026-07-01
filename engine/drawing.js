@@ -465,22 +465,17 @@ function renderSVG(geom, opts = {}) {
     dimH(frontOX, frontBase, d.a, d.b, d.text, d.level === 2 ? 15 : 7);
   }
 
-  // ---- 直径/对边引出标注 (主视图上方): 按特征位置分左右两列, 减少堆叠 ----
+  // ---- 直径/对边引出标注 (主视图上方): 沿视图宽度均匀铺开, 各自竖直短引线, 互不汇聚/交叉 ----
   {
     const dl = dims.front.filter((d) => d.kind === 'dia-leader' || d.kind === 'flat-leader')
       .slice().sort((a, b) => a.u - b.u);
-    const mid = Math.ceil(dl.length / 2);
-    const colLx = frontOX + L * s * 0.14;   // 左列 x
-    const colRx = frontOX + L * s * 0.60;   // 右列 x
+    const N = dl.length;
     dl.forEach((d, i) => {
-      const left = i < mid;
-      const colX = left ? colLx : colRx;
-      const slot = left ? i : (i - mid);
-      const ty = frontOY - 6 - slot * 5.5;
-      const fx = frontOX + d.u * s;          // 特征 x
-      // 引线: 特征上缘 → 斜引到该列标签行(箭头指特征)
-      out.push(`<line x1="${X(fx)}" y1="${X(frontOY)}" x2="${X(colX)}" y2="${X(ty)}" ${DIM} marker-start="url(#arr)"/>`);
-      out.push(`<text x="${X(colX + 1.5)}" y="${X(ty)}" ${DIMTXT}>${d.text}</text>`);
+      const frac = N === 1 ? 0.5 : 0.06 + 0.88 * (i / (N - 1)); // 沿主视图宽度均布
+      const lx = frontOX + L * s * frac;
+      const ty = frontOY - 8 - (i % 2) * 6.5;                   // 双行错开, 防相邻文字叠
+      out.push(`<line x1="${X(lx)}" y1="${X(frontOY)}" x2="${X(lx)}" y2="${X(ty + 1)}" ${DIM} marker-start="url(#arr)"/>`);
+      out.push(`<text x="${X(lx)}" y="${X(ty)}" text-anchor="middle" ${DIMTXT}>${d.text}</text>`);
     });
   }
 
@@ -514,14 +509,15 @@ function renderSVG(geom, opts = {}) {
       const ty = X((ay + by) / 2), tx = X(x + 2.5);
       out.push(`<text x="${tx}" y="${ty}" ${DIMTXT} transform="rotate(90 ${tx} ${ty})" text-anchor="middle">${d.text}</text>`);
     } else if (d.kind === 'dia-label') {
+      // 内孔标注沿左视图上方均匀铺开, 引线由视图中心扇形分散引出(不再挤成一叠)
+      const nb = dims.left.filter((x) => x.kind === 'dia-label').length;
       const c = A.left([W / 2, H / 2]);
       const k = d.slot || 0;
-      const r = Math.max(3, ((d.d || 2) / 2) * s);
-      const sx = c[0] - r * 0.7, sy = c[1] - r * 0.7;
-      const ex = leftOX - 6, ey = leftOY - 3 - k * 5;
-      out.push(`<line x1="${X(sx)}" y1="${X(sy)}" x2="${X(ex + 2)}" y2="${X(ey + 1)}" ${DIM}/>`);
-      out.push(`<line x1="${X(ex + 2)}" y1="${X(ey + 1)}" x2="${X(ex + 18)}" y2="${X(ey + 1)}" ${DIM}/>`);
-      out.push(`<text x="${X(ex + 3)}" y="${X(ey)}" ${DIMTXT}>${d.text}</text>`);
+      const frac = nb === 1 ? 0.5 : 0.1 + 0.8 * (k / (nb - 1));
+      const lx = leftOX + W * s * frac;
+      const ly = leftOY - 7 - (k % 2) * 6.5;
+      out.push(`<line x1="${X(c[0])}" y1="${X(c[1])}" x2="${X(lx)}" y2="${X(ly + 1)}" ${DIM} marker-start="url(#arr)"/>`);
+      out.push(`<text x="${X(lx)}" y="${X(ly)}" text-anchor="middle" ${DIMTXT}>${d.text}</text>`);
     }
   }
 
