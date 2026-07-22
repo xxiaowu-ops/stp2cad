@@ -2,7 +2,18 @@
 
 对**当前打开的零件**一键生成：A3 横放 · **第一角投影三视图** · **GB 出图标准** · 自动插入模型尺寸 → 同时导出 **DXF + PDF**（与零件同目录同名）。
 
-> ⚠️ **未在本机验证**：开发机未安装 SolidWorks（编译需随 SW 安装的互操作 DLL，运行需 SW 加载）。源码按官方 API 编写，**首次编译/运行请按下方排错表核对**，有报错发我，我据实修。
+> **目标版本：SOLIDWORKS 2025**（已按 2025 官方 API 文档逐项核对，见下表）。
+>
+> ⚠️ **未在本机编译**：开发机未装 SolidWorks（缺互操作 DLL）且无 .NET SDK。源码的 API 名称与参数个数已对照官方文档验证，但**最终编译/运行仍需你在装有 SW 的机器上实测**，有报错发我。
+
+## 0. 已对照 SOLIDWORKS 2025 官方 API 文档核实
+
+| 代码中调用 | 2025 文档核实结果 |
+|---|---|
+| `swDetailingStandard_e.swDetailingStandardGB` | ✅ 枚举成员存在（GB 中国国标） |
+| `IDrawingDoc.Create1stAngleViews2(modelPath)` | ✅ 存在（第一角标准三视图） |
+| `IDrawingDoc.InsertModelAnnotations3(...)` | ✅ 存在，签名 `(Option, Types, AllViews, DuplicateDims, HiddenFeatureDims, UsePlacementInSketch)` —— **6 参与代码一致** |
+| `ISwAddin` / `SetAddinCallbackInfo2` | ✅ 加载项标准接口 |
 
 ---
 
@@ -56,8 +67,8 @@ $regasm = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
 | 现象 | 原因 / 处理 |
 |---|---|
 | 编译报找不到 `SolidWorks.Interop.*` | `<SwDir>` 路径不对 → 搜到 DLL 后改 csproj 或用 `-p:SwDir=` 传参 |
-| 编译报 `swDetailingStandardGB` 不存在 | 个别版本枚举名不同（如 `swDetailingStandard_GB`）→ 在 `GbDrawingAutomation.cs` 第 4 步改为你版本的枚举名；实在没有可整行删掉（改用 GB 模板即可带标准） |
-| 编译报 `Create1stAngleViews2` 不存在 | 老版本可能只有 `Create1stAngleViews`（无 2）→ 去掉尾数 |
+| 编译报 `swDetailingStandardGB` 不存在 | 2025 已核实存在；若你用**更老版本**枚举名可能不同 → 改为你版本的名字，或整行删掉（用 GB 模板同样带标准） |
+| 编译报 `Create1stAngleViews2` 不存在 | 2025 已核实存在；更老版本可能只有 `Create1stAngleViews`（无尾数）→ 去掉 `2` |
 | RegAsm 报“未能加载文件” | 用了 32 位 RegAsm → 改用 `Framework64` 下的 |
 | SolidWorks 插件列表里看不到 | 未用管理员注册 / 平台不是 x64 / DLL 被移动（`/codebase` 记录的是绝对路径，移动后需重注册） |
 | 运行报“找不到默认工程图模板” | 按第 5 节设置模板路径 |
