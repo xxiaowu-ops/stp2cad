@@ -7,3 +7,7 @@ uploads/*.step
 test-results/
 playwright-report/
 .DS_Store
+
+bin/
+obj/
+*.user
